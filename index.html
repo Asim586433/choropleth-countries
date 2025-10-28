@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Choropleth Globe — Population by Country</title>
+  <style>
+    * { margin: 0; padding: 0; }
+    body, html {
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    #globe-container {
+      width: 100vw;
+      height: 100vh;
+    }
+    .loading {
+      position: absolute;
+      top: 20px;
+      width: 100%;
+      text-align: center;
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 16px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="loading" id="status">Loading world data...</div>
+  <div id="globe-container"></div>
+
+  <!-- Load libraries from reliable CDNs -->
+  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.34.0/dist/globe.gl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson@3"></script>
+
+  <script>
+    // Realistic approximate population data (2023 estimates) — ISO 3166-1 alpha-3 codes
+    const POPULATION_DATA = {
+      "AFG": 40000000, "AGO": 35000000, "ALB": 2800000, "ARE": 10000000, "ARG": 46000000,
+      "ARM": 3000000, "AUS": 26000000, "AUT": 9000000, "AZE": 10000000, "BDI": 12000000,
+      "BEL": 11600000, "BEN": 13000000, "BFA": 22000000, "BGD": 170000000, "BGR": 6800000,
+      "BHR": 1500000, "BHS": 400000, "BIH": 3200000, "BLR": 9300000, "BLZ": 400000,
+      "BOL": 12000000, "BRA": 215000000, "BRN": 450000, "BTN": 800000, "BWA": 2600000,
+      "CAF": 5000000, "CAN": 40000000, "CHE": 8700000, "CHL": 20000000, "CHN": 1425000000,
+      "CIV": 28000000, "CMR": 28000000, "COD": 95000000, "COG": 6000000, "COL": 52000000,
+      "COM": 850000, "CPV": 570000, "CRI": 5200000, "CUB": 11000000, "CYM": 70000,
+      "CYP": 1200000, "CZE": 10700000, "DEU": 83000000, "DJI": 1100000, "DMA": 70000,
+      "DNK": 5900000, "DOM": 11000000, "DZA": 45000000, "ECU": 18000000, "EGY": 110000000,
+      "ERI": 3600000, "ESP": 47000000, "EST": 1300000, "ETH": 125000000, "FIN": 5500000,
+      "FJI": 900000, "FRA": 68000000, "GAB": 2300000, "GBR": 67000000, "GEO": 4000000,
+      "GHA": 33000000, "GIN": 14000000, "GMB": 2700000, "GNB": 2000000, "GNQ": 1500000,
+      "GRC": 10600000, "GRD": 120000, "GRL": 60000, "GTM": 18000000, "GUY": 800000,
+      "HND": 10000000, "HRV": 4000000, "HTI": 11000000, "HUN": 9600000, "IDN": 275000000,
+      "IND": 1408000000, "IRL": 5000000, "IRN": 89000000, "IRQ": 44000000, "ISL": 370000,
+      "ISR": 9500000, "ITA": 59000000, "JAM": 3000000, "JOR": 11000000, "JPN": 125000000,
+      "KAZ": 19000000, "KEN": 55000000, "KGZ": 7000000, "KHM": 17000000, "KIR": 120000,
+      "KNA": 50000, "KOR": 52000000, "KWT": 4300000, "LAO": 7500000, "LBN": 5500000,
+      "LBR": 5300000, "LBY": 7000000, "LCA": 200000, "LKA": 22000000, "LSO": 2200000,
+      "LTU": 2800000, "LUX": 650000, "LVA": 1900000, "MAR": 37000000, "MCO": 40000,
+      "MDA": 2600000, "MDG": 30000000, "MDV": 520000, "MEX": 128000000, "MHL": 60000,
+      "MKD": 2100000, "MLI": 22000000, "MLT": 500000, "MMR": 54000000, "MNE": 620000,
+      "MNG": 3400000, "MOZ": 32000000, "MRT": 4700000, "MUS": 1300000, "MWI": 20000000,
+      "MYS": 34000000, "NAM": 2600000, "NER": 26000000, "NGA": 218000000, "NIC": 6800000,
+      "NLD": 17600000, "NOR": 5400000, "NPL": 30000000, "NRU": 10000, "NZL": 5200000,
+      "OMN": 4700000, "PAK": 240000000, "PAN": 4400000, "PER": 34000000, "PHL": 115000000,
+      "PLW": 20000, "PNG": 10000000, "POL": 37000000, "PRI": 3200000, "PRK": 26000000,
+      "PRT": 10300000, "PRY": 7500000, "QAT": 3000000, "ROU": 19000000, "RUS": 144000000,
+      "RWA": 14000000, "SAU": 36000000, "SDN": 48000000, "SEN": 17000000, "SLB": 700000,
+      "SLE": 8500000, "SLV": 6500000, "SMR": 35000, "SOM": 18000000, "SRB": 6700000,
+      "SSD": 11000000, "STP": 220000, "SUR": 600000, "SVK": 5400000, "SVN": 2100000,
+      "SWE": 10500000, "SWZ": 1200000, "SXM": 40000, "SYC": 100000, "SYR": 23000000,
+      "TCD": 18000000, "TGO": 9000000, "THA": 72000000, "TJK": 10000000, "TKM": 6500000,
+      "TLS": 1300000, "TON": 100000, "TTO": 1400000, "TUN": 12000000, "TUR": 85000000,
+      "TUV": 12000, "TWN": 23000000, "TZA": 67000000, "UGA": 48000000, "UKR": 41000000,
+      "URY": 3400000, "USA": 334000000, "UZB": 35000000, "VCT": 100000, "VEN": 28000000,
+      "VNM": 100000000, "VUT": 300000, "WSM": 200000, "YEM": 34000000, "ZAF": 60000000,
+      "ZMB": 20000000, "ZWE": 16000000
+    };
+
+    // Initialize globe
+    const globe = Globe()(document.getElementById('globe-container'))
+      .globeImageUrl('https://unpkg.com/three-globe@2.34.0/example/img/earth-night.jpg')
+      .backgroundImageUrl('https://unpkg.com/three-globe@2.34.0/example/img/night-sky.png')
+      .showGlobe(true)
+      .showGraticules(true)
+      .showAtmosphere(true)
+      .atmosphereColor('#ffffff')
+      .atmosphereAltitude(0.25)
+      .onGlobeReady(() => {
+        document.getElementById('status').textContent = 'Interactive 3D Globe Ready!';
+        setTimeout(() => document.getElementById('status').style.opacity = '0', 2000);
+      });
+
+    // Load world geometry
+    fetch('https://unpkg.com/world-atlas@2.0.2/countries-110m.json')
+      .then(res => res.json())
+      .then(worldData => {
+        const countries = topojson.feature(worldData, worldData.objects.countries).features;
+
+        // Get all population values for scaling
+        const pops = Object.values(POPULATION_DATA);
+        const minPop = Math.min(...pops);
+        const maxPop = Math.max(...pops);
+        const logMin = Math.log10(minPop);
+        const logMax = Math.log10(maxPop);
+
+        // Color function: dark red → orange → yellow → white (log scale)
+        const getColor = (pop) => {
+          if (pop == null) return '#333';
+          const logPop = Math.log10(pop);
+          const t = (logPop - logMin) / (logMax - logMin);
+          const r = 255;
+          const g = Math.min(255, Math.floor(180 * t + 70));
+          const b = Math.min(255, Math.floor(80 * t));
+          return `rgb(${r}, ${g}, ${b})`;
+        };
+
+        globe.polygonsData(countries)
+          .polygonAltitude(0.01)
+          .polygonCapColor(({ id }) => getColor(POPULATION_DATA[id]))
+          .polygonSideColor(() => 'rgba(0,0,0,0.08)')
+          .polygonStrokeColor(() => '#111')
+          .polygonLabel(({ properties, id }) => {
+            const pop = POPULATION_DATA[id];
+            return `
+              <b>${properties.name || id}</b><br/>
+              Population: ${pop ? pop.toLocaleString() : 'N/A'}
+            `;
+          });
+      })
+      .catch(err => {
+        console.error('Failed to load globe data:', err);
+        document.getElementById('status').textContent = 'Error loading data. Check console.';
+      });
+
+    // Auto-rotate like original
+    globe.controls().autoRotate = true;
+    globe.controls().autoRotateSpeed = 0.5;
+  </script>
+</body>
+</html>
